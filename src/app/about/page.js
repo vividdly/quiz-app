@@ -1,8 +1,33 @@
 import Link from "next/link";
 
-export const metadata = { title: "About | Tech Quiz" };
+export const metadata = {
+  title: "About · Hardware Quiz",
+  description: "About the Tech Quiz project and the team that built it.",
+};
 
-const MEMBERS = ["Kryz", "Vincent", "Hero"];
+// TODO: put your real group members here
+const members = [
+  { name: "Kryz", role: "Developer" },
+  { name: "Vincent", role: "Questions" },
+  { name: "Hero", role: "Design" },
+];
+
+const features = [
+  "5 categories with 10 questions each",
+  "Questions and choices are shuffled every game",
+  "Answers are checked on the server, so they can't be seen in the browser",
+  "Instant feedback with an explanation for every question",
+  "Best score per category saved in your browser",
+  "Keyboard controls: 1–4 or A–D to answer, Enter to continue",
+];
+
+const tech = [
+  { name: "Next.js (App Router)", use: "pages and routing" },
+  { name: "Next.js Route Handlers", use: "GET /api/questions and POST /api/check" },
+  { name: "React", use: "quiz screens and state" },
+  { name: "Tailwind CSS", use: "styling" },
+  { name: "Vercel", use: "hosting and deployment" },
+];
 
 export default function About() {
   return (
@@ -12,43 +37,48 @@ export default function About() {
           tech<span className="text-gold">.</span>quiz
         </Link>
         <Link href="/" className="font-mono text-muted hover:text-gold transition-colors">
-          ← back to quiz
+          ← play
         </Link>
       </header>
 
-      <section className="animate-enter flex-1 w-full max-w-2xl mx-auto px-6 py-12">
+      <section className="flex-1 w-full max-w-2xl mx-auto px-6 py-12">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-gold mb-5">About</p>
-        <h1 className="text-4xl font-semibold tracking-tight leading-tight mb-5">
-          A quiz app built with Next.js
+        <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.1] mb-5">
+          A quiz about the computer you&apos;re using.
         </h1>
-        <p className="text-muted text-lg leading-relaxed mb-12">
-          Tech Quiz tests what you know about computer hardware, software and
-          networking. It was made as our final project and is deployed on Vercel.
+        <p className="text-muted text-lg leading-relaxed mb-12 max-w-lg">
+          Tech Quiz tests what you know about computer hardware, devices, ports, software and
+          networking. It was built as our final project.
         </p>
 
-        <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted mb-4">Group members</h2>
+        <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted mb-4">Features</h2>
         <ul className="border-t border-line mb-12">
-          {MEMBERS.map((name) => (
-            <li key={name} className="py-3 border-b border-line">{name}</li>
+          {features.map((f) => (
+            <li key={f} className="py-3 border-b border-line text-sm leading-relaxed">
+              {f}
+            </li>
           ))}
         </ul>
 
         <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted mb-4">Built with</h2>
         <ul className="border-t border-line mb-12">
-          <li className="py-3 border-b border-line">Next.js: pages, routing and an API route</li>
-          <li className="py-3 border-b border-line">React: useState and useEffect</li>
-          <li className="py-3 border-b border-line">Tailwind CSS: styling</li>
-          <li className="py-3 border-b border-line">GitHub and Vercel: code hosting and deployment</li>
+          {tech.map((t) => (
+            <li key={t.name} className="flex justify-between gap-4 py-3 border-b border-line text-sm">
+              <span>{t.name}</span>
+              <span className="text-muted text-right">{t.use}</span>
+            </li>
+          ))}
         </ul>
 
-        <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted mb-4">Features</h2>
-        <ul className="border-t border-line">
-          <li className="py-3 border-b border-line">Three categories: Hardware, Software, Networking</li>
-          <li className="py-3 border-b border-line">Questions and choices shuffled every round</li>
-          <li className="py-3 border-b border-line">Instant feedback with explanations</li>
-          <li className="py-3 border-b border-line">Best score saved per category</li>
-          <li className="py-3 border-b border-line">Keyboard controls and mobile support</li>
-        </ul>
+        <h2 className="font-mono text-xs uppercase tracking-[0.2em] text-muted mb-4">Group members</h2>
+        <div className="grid sm:grid-cols-2 gap-3">
+          {members.map((m) => (
+            <div key={m.name} className="rounded-xl border border-line bg-panel px-5 py-4">
+              <p className="font-medium">{m.name}</p>
+              <p className="text-sm text-muted">{m.role}</p>
+            </div>
+          ))}
+        </div>
       </section>
     </main>
   );

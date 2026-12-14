@@ -14,11 +14,10 @@ function shuffle(list) {
   return copy;
 }
 
+// Shuffle the question order, and the options inside each question.
+// Options are plain text: the browser does NOT know which one is correct.
 function buildDeck(questions) {
-  return shuffle(questions).map((q) => ({
-    ...q,
-    options: shuffle(q.options.map((text, i) => ({ text, correct: i === 0 }))),
-  }));
+  return shuffle(questions).map((q) => ({ ...q, options: shuffle(q.options) }));
 }
 
 function pad(n) {
@@ -41,35 +40,52 @@ function saveBest(best) {
 
 export default function Home() {
   const [categories, setCategories] = useState(null);
-  const [error, setError] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0); // bump this to load again
   const [best, setBest] = useState({});
   const [category, setCategory] = useState(null);
   const [screen, setScreen] = useState("start"); // start | quiz | result
   const [deck, setDeck] = useState([]);
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState(null);
-  const [answers, setAnswers] = useState([]);
+  const [answers, setAnswers] = useState([]); // one result from /api/check per answered question
+  const [checkError, setCheckError] = useState(false);
   const [newBest, setNewBest] = useState(false);
 
-  // Load questions from our API route, and the saved best scores
+  // Load the questions from our API route, then the saved best scores.
+  // Runs again when "Try again" is pressed.
   useEffect(() => {
+    let cancelled = false;
     fetch("/api/questions")
       .then((res) => {
         if (!res.ok) throw new Error(`API returned ${res.status}`);
         return res.json();
       })
-      .then((data) => setCategories(data.categories))
+      .then((data) => {
+        if (cancelled) return;
+        setCategories(data.categories);
+        setBest(loadBest()); // saved best scores from this browser
+      })
       .catch((err) => {
+        if (cancelled) return;
         console.error("Failed to load questions:", err);
-        setError(true);
+        setLoadError(true);
       });
-    setBest(loadBest());
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAttempt]);
 
   const q = deck[index];
+  const result = answers[index]; // the server's answer for the current question, once checked
   const score = answers.filter((a) => a.correct).length;
-  const isCorrect = picked !== null && q && q.options[picked].correct;
   const isLast = index === deck.length - 1;
+
+  function retryLoad() {
+    setLoadError(false);
+    setCategories(null);
+    setLoadAttempt((n) => n + 1);
+  }
 
   function start(cat) {
     setCategory(cat);
@@ -77,18 +93,38 @@ export default function Home() {
     setIndex(0);
     setPicked(null);
     setAnswers([]);
+    setCheckError(false);
     setNewBest(false);
     setScreen("quiz");
   }
 
-  function choose(i) {
+  // Send the chosen answer to the server, which says if it is correct
+  async function choose(i) {
     if (picked !== null) return;
     setPicked(i);
-    setAnswers((prev) => [...prev, { picked: i, correct: q.options[i].correct }]);
+    setCheckError(false);
+
+    try {
+      const res = await fetch("/api/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId: category.id, questionId: q.id, answer: q.options[i] }),
+      });
+      if (!res.ok) throw new Error(`Check returned ${res.status}`);
+      const data = await res.json();
+      setAnswers((prev) => [
+        ...prev,
+        { picked: i, correct: data.correct, correctAnswer: data.correctAnswer, explanation: data.explanation },
+      ]);
+    } catch (err) {
+      console.error("Failed to check answer:", err);
+      setPicked(null); // let the player choose again
+      setCheckError(true);
+    }
   }
 
   function next() {
-    if (picked === null) return;
+    if (!result) return;
     if (isLast) {
       const previous = best[category.id];
       if (previous === undefined || score > previous) {
@@ -104,7 +140,9 @@ export default function Home() {
     }
   }
 
-  // Keyboard controls
+  // Keyboard controls.
+  // No dependency array on purpose: the listener is re-added after every
+  // render, so it always sees the latest screen, question and answer.
   useEffect(() => {
     function onKey(e) {
       if (e.target.tagName === "BUTTON" && e.key === "Enter") return;
@@ -119,7 +157,7 @@ export default function Home() {
         const byLetter = ["a", "b", "c", "d"].indexOf(e.key.toLowerCase());
         const choice = byNumber !== -1 ? byNumber : byLetter;
         if (choice !== -1 && picked === null) choose(choice);
-        else if (e.key === "Enter" && picked !== null) next();
+        else if (e.key === "Enter" && result) next();
       }
 
       if (screen === "result" && e.key === "Enter") start(category);
@@ -131,7 +169,8 @@ export default function Home() {
   function optionStyle(option, i) {
     if (picked === null)
       return "border-line bg-panel hover:border-muted hover:bg-panel-hover active:scale-[0.99] cursor-pointer";
-    if (option.correct) return "border-good/60 bg-good/10";
+    if (!result) return i === picked ? "border-gold/60 bg-panel animate-pulse" : "border-line bg-panel opacity-60";
+    if (option === result.correctAnswer) return "border-good/60 bg-good/10";
     if (i === picked) return "border-bad/60 bg-bad/10";
     return "border-line bg-panel opacity-40";
   }
@@ -139,7 +178,8 @@ export default function Home() {
   function badgeStyle(option, i) {
     if (picked === null)
       return "border-line text-muted group-hover:border-muted group-hover:text-fg";
-    if (option.correct) return "border-good bg-good text-ink";
+    if (!result) return i === picked ? "border-gold text-gold" : "border-line text-muted";
+    if (option === result.correctAnswer) return "border-good bg-good text-ink";
     if (i === picked) return "border-bad bg-bad text-ink";
     return "border-line text-muted";
   }
@@ -184,10 +224,18 @@ export default function Home() {
               Pick a category to begin. The questions and choices are shuffled every time you play.
             </p>
 
-            {error && (
-              <p className="text-bad">Could not load the questions. Refresh the page to try again.</p>
+            {loadError && (
+              <div className="flex flex-wrap items-center gap-4">
+                <p className="text-bad">Could not load the questions.</p>
+                <button
+                  onClick={retryLoad}
+                  className="px-5 py-2.5 rounded-full border border-line text-fg hover:border-gold hover:text-gold transition-colors duration-300"
+                >
+                  Try again
+                </button>
+              </div>
             )}
-            {!categories && !error && (
+            {!categories && !loadError && (
               <p className="font-mono text-sm text-muted">Loading questions...</p>
             )}
 
@@ -246,7 +294,7 @@ export default function Home() {
               <div className="flex flex-col gap-3">
                 {q.options.map((option, i) => (
                   <button
-                    key={option.text}
+                    key={option}
                     onClick={() => choose(i)}
                     disabled={picked !== null}
                     className={`group flex items-center gap-4 w-full text-left rounded-xl border px-4 py-4 transition-all duration-300 ${optionStyle(option, i)}`}
@@ -254,18 +302,26 @@ export default function Home() {
                     <span className={`shrink-0 grid place-items-center w-8 h-8 rounded-lg border font-mono text-xs transition-colors duration-300 ${badgeStyle(option, i)}`}>
                       {LETTERS[i]}
                     </span>
-                    <span className="leading-snug">{option.text}</span>
+                    <span className="leading-snug">{option}</span>
                   </button>
                 ))}
               </div>
 
-              {picked !== null && (
+              {picked !== null && !result && (
+                <p className="mt-8 font-mono text-sm text-muted">Checking...</p>
+              )}
+
+              {checkError && (
+                <p className="mt-8 text-bad">Could not check your answer. Pick again.</p>
+              )}
+
+              {result && (
                 <div className="animate-enter mt-8 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-                  <div>
-                    <p className={`font-medium mb-1 ${isCorrect ? "text-good" : "text-bad"}`}>
-                      {isCorrect ? "Correct" : "Not quite"}
+                  <div aria-live="polite">
+                    <p className={`font-medium mb-1 ${result.correct ? "text-good" : "text-bad"}`}>
+                      {result.correct ? "Correct" : "Not quite"}
                     </p>
-                    <p className="text-muted text-sm leading-relaxed max-w-md">{q.explanation}</p>
+                    <p className="text-muted text-sm leading-relaxed max-w-md">{result.explanation}</p>
                   </div>
                   <button
                     onClick={next}
@@ -303,7 +359,6 @@ export default function Home() {
             <div className="border-t border-line mb-12">
               {deck.map((item, i) => {
                 const a = answers[i];
-                const right = item.options.find((o) => o.correct);
                 return (
                   <div
                     key={i}
@@ -316,11 +371,11 @@ export default function Home() {
                     <div className="text-sm leading-relaxed">
                       <p className="mb-1">{item.question}</p>
                       {a.correct ? (
-                        <p className="text-muted">{right.text}</p>
+                        <p className="text-muted">{a.correctAnswer}</p>
                       ) : (
                         <>
-                          <p className="text-bad/80 line-through decoration-bad/40">{item.options[a.picked].text}</p>
-                          <p className="text-good">{right.text}</p>
+                          <p className="text-bad/80 line-through decoration-bad/40">{item.options[a.picked]}</p>
+                          <p className="text-good">{a.correctAnswer}</p>
                         </>
                       )}
                     </div>
@@ -346,7 +401,7 @@ export default function Home() {
       </section>
 
       <footer className="hidden sm:block w-full max-w-2xl mx-auto px-6 pb-8 font-mono text-xs text-muted">
-        {screen === "start" && "press 1–3 to pick a category"}
+        {screen === "start" && `press 1–${categories ? categories.length : 5} to pick a category`}
         {screen === "quiz" && "press 1–4 to answer · enter to continue"}
         {screen === "result" && "press enter to play again"}
       </footer>
