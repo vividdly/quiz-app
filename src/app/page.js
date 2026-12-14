@@ -220,9 +220,9 @@ export default function Home() {
             <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.1] mb-5">
               How well do you know computers?
             </h1>
-            <p className="text-muted text-lg leading-relaxed mb-10 max-w-lg">
-              Pick a category to begin. The questions and choices are shuffled every time you play.
-            </p>
+           <p className="text-muted text-lg leading-relaxed mb-10 max-w-lg">
+  Pick a category and test what you know about the parts, devices and networks that make a computer work.
+</p>
 
             {loadError && (
               <div className="flex flex-wrap items-center gap-4">
